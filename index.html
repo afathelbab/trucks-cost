@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Logistics Cost Allocation Visualizer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+        .cost-card {
+            background-color: white;
+            border-radius: 0.75rem;
+            padding: 1.5rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+            transition: transform 0.2s;
+            min-height: 100%;
+        }
+        .cost-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
+        }
+        .allocation-formula {
+            background-color: #f1f5f9;
+            padding: 0.75rem;
+            border-radius: 0.5rem;
+            font-size: 0.9rem;
+            word-wrap: break-word;
+        }
+        select, button {
+            transition: all 0.2s;
+        }
+        /* Style for Math/Latex-like formulas */
+        .formula-text {
+            font-family: 'Times New Roman', Times, serif;
+            font-style: italic;
+        }
+    </style>
+</head>
+<body>
+
+<div id="app" class="min-h-screen p-4 md:p-8">
+    <header class="text-center mb-8">
+        <h1 class="text-3xl font-bold text-slate-800">Logistics Cost Allocation Structure</h1>
+        <p class="text-slate-500">Select a contractor and source to view the exact cost breakdown.</p>
+    </header>
+
+    <!-- Controls Panel -->
+    <div class="bg-white p-6 rounded-xl shadow-lg mb-8 max-w-4xl mx-auto flex flex-col sm:flex-row gap-4 justify-between items-center">
+        <div class="w-full sm:w-1/2">
+            <label for="contractor-select" class="block text-sm font-medium text-slate-700 mb-1">Select Contractor:</label>
+            <select id="contractor-select" class="w-full p-2 border border-slate-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 bg-slate-50">
+                <option value="Ptrj">Ptrj</option>
+                <option value="EPSC">EPSC</option>
+                <option value="Bass">Bass</option>
+                <option value="Other">Other/None</option>
+            </select>
+        </div>
+        <div class="w-full sm:w-1/2">
+            <label for="source-select" class="block text-sm font-medium text-slate-700 mb-1">Select Source:</label>
+            <select id="source-select" class="w-full p-2 border border-slate-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 bg-slate-50">
+                <option value="RMEGP">RMEGP</option>
+                <option value="RMEG">RMEG</option>
+                <option value="OFFS">OFFS</option>
+                <option value="Insp">Insp</option>
+                <option value="Other">Other</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- Visualization Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 max-w-7xl mx-auto" id="cost-visualization">
+        <!-- Card 1: Contractor & Destination Costs (Trans/Treat) -->
+        <div class="cost-card bg-blue-50 border-blue-200 border-2">
+            <h2 class="text-xl font-semibold mb-3 text-blue-700 flex items-center">
+                <span class="mr-2 text-2xl">🚛</span> Trans/Treat Cost ($)
+            </h2>
+            <p class="text-sm text-slate-600 mb-4">Volume-based rate determined by <strong>Contractor</strong> and <strong>Destination</strong>.</p>
+            <div id="trans-treat-details" class="space-y-3">
+                <!-- Details injected here -->
+            </div>
+        </div>
+
+        <!-- Card 2: Source & Truck Costs (Chemicals, Tolls, Meals) -->
+        <div class="cost-card bg-green-50 border-green-200 border-2">
+            <h2 class="text-xl font-semibold mb-3 text-green-700 flex items-center">
+                <span class="mr-2 text-2xl">🧪</span> Fixed/Truck Costs (Tolls, Meals, Chemicals)
+            </h2>
+            <p class="text-sm text-slate-600 mb-4">Fixed rates applied based on <strong>Contractor</strong>, <strong>Source</strong>, and <strong>Trucks</strong>.</p>
+            <div id="fixed-costs-details" class="space-y-3">
+                <!-- Details injected here -->
+            </div>
+        </div>
+
+        <!-- Card 3: Overhead Allocation (Eq & Manpower) -->
+        <div class="cost-card bg-purple-50 border-purple-200 border-2">
+            <h2 class="text-xl font-semibold mb-3 text-purple-700 flex items-center">
+                <span class="mr-2 text-2xl">🏗️</span> Eq & Manpower Allocation ($)
+            </h2>
+            <p class="text-sm text-slate-600 mb-4">Overhead is <strong>proportionally allocated</strong> based on volume share for a given <strong>Date</strong>.</p>
+            <div id="allocation-details" class="space-y-3">
+                <!-- Details injected here -->
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const COST_DATA = {
+        // --- TRANS/TREAT RATES (Contractor & Destination) ---
+        'TransTreat': {
+            'Ptrj': {
+                'AMady': 4.56, 'Gamil': 2.37, 'Gamsa': 14.06, 'Alami': 14.06,
+                'Other': 'N/A (Assumed higher rates based on Gamsa/Alami)'
+            },
+            'EPSC': {
+                'AMady': '110.5 / 51', 'UNIAX': 18.6, 'UNICO': 12,
+                'Other': 'N/A (Rates not defined for Gamil/Gamsa/Alami/Other)'
+            },
+            'Bass': {
+                'AMady': '85.55 / 51', 'Gamil': '30 / 51', 'Gamsa': 10, 'Alami': 10,
+                'Other': 'N/A (Rates not defined for UNIAX/UNICO/Other)'
+            },
+            'Other': { 'All': 'Null (0)' }
+        },
+        // --- CHEMICAL & EQ/MANPOWER ALLOCATION (Source) ---
+        'SourceBased': {
+            'RMEGP': {
+                'Chemicals': 'Volume $\\times 0.5$',
+                'Manpower': 'Fixed Cost: 1188',
+                'SourceFixedCost': null // N/A for allocation
+            },
+            'RMEG': {
+                'Chemicals': 'Trucks $\\times 50$',
+                'Manpower': 'Allocated Overhead',
+                'SourceFixedCost': '477.88 + 900'
+            },
+            'OFFS': {
+                'Chemicals': 'Trucks $\\times 50$',
+                'Manpower': 'Allocated Overhead',
+                'SourceFixedCost': '130'
+            },
+            'Insp': {
+                'Chemicals': 'Null (0) - Exempted from truck rate',
+                'Manpower': 'Allocated Overhead',
+                'SourceFixedCost': '87.88'
+            },
+            'Other': {
+                'Chemicals': 'Trucks $\\times 50$',
+                'Manpower': 'Null (0)',
+                'SourceFixedCost': '0'
+            }
+        },
+        // --- TOLLS & MEALS (Contractor) ---
+        'Overhead': {
+            'Ptrj': {
+                'Tolls': 'Null (0)',
+                'Meals': 'Null (0)'
+            },
+            'EPSC': {
+                'Tolls': 'Conditional: Trucks $\\times (535 / 51)$',
+                'Meals': 'Trucks $\\times (350 / 51) / 2$'
+            },
+            'Bass': {
+                'Tolls': 'Conditional: Trucks $\\times (535 / 51)$',
+                'Meals': 'Trucks $\\times (350 / 51) / 2$'
+            },
+            'Other': {
+                'Tolls': 'Null (0)',
+                'Meals': 'Null (0)'
+            }
+        },
+    };
+
+    const contractorSelect = document.getElementById('contractor-select');
+    const sourceSelect = document.getElementById('source-select');
+
+    function renderCostStructure() {
+        const contractor = contractorSelect.value;
+        const source = sourceSelect.value;
+
+        // --- 1. Trans/Treat Cost (Contractor/Destination) ---
+        const transTreatRates = COST_DATA.TransTreat[contractor] || COST_DATA.TransTreat['Other'];
+        let ttHTML = '<p class="text-sm font-semibold text-slate-700 mb-2">Cost Formula: Volume $\\times$ Rate</p>';
+        ttHTML += '<ul class="list-disc list-inside text-sm text-slate-600 space-y-1">';
+        for (const dest in transTreatRates) {
+            // Replaced **${dest}** with <strong>${dest}</strong>
+            ttHTML += `<li><strong>${dest}</strong>: <span class="text-blue-600 font-medium">${transTreatRates[dest]}</span></li>`;
+        }
+        ttHTML += '</ul>';
+        document.getElementById('trans-treat-details').innerHTML = ttHTML.replace(/\\/g, ' ');
+
+        // --- 2. Fixed/Truck Costs (Chemicals, Tolls, Meals) ---
+        const sourceData = COST_DATA.SourceBased[source] || COST_DATA.SourceBased['Other'];
+        const overheadData = COST_DATA.Overhead[contractor] || COST_DATA.Overhead['Other'];
+
+        let fixedHTML = `
+            <div class="mb-4">
+                <h3 class="font-bold text-green-700 border-b border-green-200 pb-1">Chemicals ($) - Based on Source</h3>
+                <p class="text-sm mt-1"><strong>Logic:</strong> ${sourceData.Chemicals.replace(/\\/g, ' ')}</p>
+                <p class="text-xs text-slate-500">
+                    (${source === 'RMEGP' ? 'Volume-based rate' : 'Truck-based rate for non-Insp sources'})
+                </p>
+            </div>
+            <div class="mb-4">
+                <h3 class="font-bold text-green-700 border-b border-green-200 pb-1">Tolls ($) - Based on Contractor</h3>
+                <p class="text-sm mt-1"><strong>Logic:</strong> ${overheadData.Tolls.replace(/\\/g, ' ')}</p>
+                <p class="text-xs text-slate-500">
+                    (Applies only if Contractor is EPSC/Bass AND Destination is NOT Gamil/UNICO)
+                </p>
+            </div>
+            <div>
+                <h3 class="font-bold text-green-700 border-b border-green-200 pb-1">Meal ($) - Based on Contractor</h3>
+                <p class="text-sm mt-1"><strong>Logic:</strong> ${overheadData.Meals.replace(/\\/g, ' ')}</p>
+                <p class="text-xs text-slate-500">
+                    (Applies only if Contractor is EPSC/Bass)
+                </p>
+            </div>
+        `;
+        document.getElementById('fixed-costs-details').innerHTML = fixedHTML;
+
+
+        // --- 3. Overhead Allocation (Eq & Manpower) ---
+        const fixedSourceCost = sourceData.SourceFixedCost;
+        let allocationHTML = `
+            <div class="mb-4">
+                <h3 class="font-bold text-purple-700 border-b border-purple-200 pb-1">${sourceData.Manpower}</h3>
+        `;
+
+        if (source === 'RMEGP') {
+            allocationHTML += `
+                <p class="text-base font-semibold mt-2 text-purple-600">Fixed Cost: $1188</p>
+                <p class="text-sm text-slate-500">This cost is not allocated based on volume.</p>
+            `;
+        } else if (fixedSourceCost !== '0' && fixedSourceCost !== null) {
+            // Source Allocation Logic
+            allocationHTML += `
+                <p class="font-semibold text-sm mt-2">1. Source Allocation (Base Cost)</p>
+                <div class="allocation-formula text-purple-800">
+                    <span class="formula-text">
+                        ($${fixedSourceCost}) / Total ${source} Volume on Date
+                    </span>
+                    <span class="font-bold text-xl mx-1">&times;</span> Volume
+                </div>
+                <p class="text-xs text-slate-500 mt-1">
+                    (Total Volume on Date = $\\text{sum for calc source}$)
+                </p>
+            `;
+            // Gamil Allocation Logic
+            allocationHTML += `
+                <p class="font-semibold text-sm mt-4">2. Destination Allocation (If Destination = Gamil)</p>
+                <p class="text-xs text-slate-500 mb-1">
+                    This <strong>additional</strong> cost is applied if $\\text{Destination} = \\text{"Gamil"}$.
+                </p>
+                <div class="allocation-formula text-purple-800">
+                    <span class="formula-text">
+                        ($150 + 300$) / Total Gamil Volume on Date
+                    </span>
+                    <span class="font-bold text-xl mx-1">&times;</span> Volume
+                </div>
+                <p class="text-xs text-slate-500 mt-1">
+                    (Total Volume to Gamil = $\\text{sum for calc dest}$)
+                </p>
+            `;
+        } else {
+            allocationHTML += `<p class="text-base font-semibold mt-2 text-slate-500">No defined Eq & Manpower Cost for this combination.</p>`;
+        }
+
+        allocationHTML += `</div>`;
+        document.getElementById('allocation-details').innerHTML = allocationHTML.replace(/\\/g, ' ');
+    }
+
+    // Attach event listeners
+    contractorSelect.addEventListener('change', renderCostStructure);
+    sourceSelect.addEventListener('change', renderCostStructure);
+
+    // Initial render
+    window.onload = renderCostStructure;
+
+</script>
+
+</body>
+</html>
